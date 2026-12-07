@@ -204,6 +204,7 @@ class CodeParticipant(AgentParticipant):
             guidance=WORKSPACE_SAFETY,
             window=step.window,
             pending_note=self._pending_note,
+            reply_headroom_floor=step.reply_headroom_floor,
         )
 
     async def archive(self, step: StepView, reply: str | None) -> dict[str, dict[str, Any]] | None:

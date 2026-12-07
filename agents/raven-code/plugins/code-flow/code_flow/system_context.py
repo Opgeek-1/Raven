@@ -1,12 +1,9 @@
 """Size the product's system addition against the remaining prompt allowance.
 
-The host has already selected history. The allowance includes tools and the
-active model's full reply ceiling; the transcript is never shrunk to make room
-for product instructions -- when they do not fit, they are truncated, and when
-not even the truncation marker and the guidance fit, the turn is ended with the
-fix named. The splice itself (and taking the previous iteration's addition back
-out) is the participant adapter's job; this module only answers what the
-addition should say.
+The host has already selected history. Size the addition alongside the tools
+and the reply budget the loop will request. Repository instructions can be
+truncated to make room while keeping the guidance whole. The participant
+adapter splices the addition into the system message.
 """
 
 from __future__ import annotations
@@ -14,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from raven.context_engine.headroom import DEFAULT_MIN_REPLY_HEADROOM_TOKENS, request_max_tokens
 from raven.contracts.participant import Answer, Intake
 from raven.providers.base import send_max_tokens
 from raven.providers.binding import active_binding
@@ -41,6 +39,7 @@ def sized_addendum(
     guidance: str = "",
     window: int | None = None,
     pending_note: str | None = None,
+    reply_headroom_floor: int | None = None,
 ) -> Answer | None:
     """The system addition this call carries, sized to fit, or the reply that ends the turn.
 
@@ -74,29 +73,28 @@ def sized_addendum(
         return content + addition
 
     binding = active_binding()
+    ceiling = None
     if binding is not None:
-        # Production turns carry a binding. A standalone caller without one has
-        # no model ceiling to consult, so it retains half of its stated window.
         window = binding.context_window
-    allowance = None
-    if window:
-        reserved = window // 2
-        if binding is not None:
-            provider = binding.provider
-            reserved = send_max_tokens(
-                getattr(provider, "generation", None),
-                getattr(provider, "wire_model_id", lambda model: model)(binding.model),
-                allow_fetch=False,
-            )
-        allowance = max(0, window - reserved - 32)
+        provider = binding.provider
+        ceiling = send_max_tokens(
+            getattr(provider, "generation", None),
+            getattr(provider, "wire_model_id", lambda model: model)(binding.model),
+            allow_fetch=False,
+        )
+    floor = DEFAULT_MIN_REPLY_HEADROOM_TOKENS if reply_headroom_floor is None else reply_headroom_floor
 
     def fits(text: str) -> bool:
-        if allowance is None:
+        if not window:
             return True
         candidate = [({**message, "content": render(text)} if message is system else message) for message in messages]
         if pending_note:
             candidate.append({"role": "user", "content": pending_note})
-        return estimate_prompt_tokens(candidate, list(tools) or None) <= allowance
+        prompt_tokens = estimate_prompt_tokens(candidate, list(tools) or None)
+        if ceiling is None:
+            return prompt_tokens + window // 2 <= window - 32
+        narrowed = request_max_tokens(window=window, prompt_tokens=prompt_tokens, ceiling=ceiling, floor=floor)
+        return prompt_tokens + (ceiling if narrowed is None else narrowed) <= window - 32
 
     tail = ("\n\n" if repository else "") + guidance
     text = repository + tail

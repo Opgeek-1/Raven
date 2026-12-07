@@ -259,6 +259,33 @@ async def test_hook_reports_when_even_the_instruction_notice_cannot_fit(tmp_path
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("floor", [None, 12_000])
+async def test_workspace_guidance_uses_the_narrowed_reply_budget(tmp_path, floor):
+    from raven.context_engine.headroom import request_max_tokens
+
+    provider = SimpleNamespace(generation=SimpleNamespace(max_tokens=16_384))
+    ctx = AgentHookContext(
+        session_key="s1",
+        messages=[{"role": "system", "content": "HOST_PREFIX"}, {"role": "user", "content": "history " * 22_400}],
+        reply_headroom_floor=floor,
+    )
+    window = 32_768
+    with workdir.bind(tmp_path), use_binding(ModelBinding(provider, "test-model", configured_window=window)):
+        decision = await _hook([]).before_iteration(ctx)
+
+    if floor is not None:
+        assert "could not fit" in decision.short_circuit_result
+        assert ctx.messages[0]["content"] == "HOST_PREFIX"
+        return
+
+    assert decision.short_circuit_result is None
+    assert WORKSPACE_SAFETY in ctx.messages[0]["content"]
+    tokens = estimate_prompt_tokens(ctx.messages)
+    limit = request_max_tokens(window=window, prompt_tokens=tokens, ceiling=16_384, floor=4_096)
+    assert limit is not None and tokens + limit <= window
+
+
+@pytest.mark.asyncio
 async def test_repeated_injection_does_not_remove_matching_text_from_the_host_prefix(tmp_path):
     root = _checkout(tmp_path, **{"AGENTS.md": "REPOSITORY_RULE"})
     base = "HOST_PREFIX\n\n" + project_instructions(root, PROJECT_FILES) + "\nHOST_SUFFIX"

@@ -141,6 +141,8 @@ class AgentHookContext:
     #: mid-turn provider fallback can run this turn on a window that
     #: differs. Populated with ``max_iterations``.
     context_window_tokens: int | None = None
+    #: The configured floor used to size the request's output budget.
+    reply_headroom_floor: int | None = field(default=None, kw_only=True)
 
     # ── after_send ──
     outbound_content: str | None = None

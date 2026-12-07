@@ -1971,6 +1971,7 @@ class TurnPathMixin:
                 session_history=session_history,
                 max_iterations=iteration_cap,
                 context_window_tokens=self.context_window_tokens,
+                reply_headroom_floor=self.context_config.headroom.min_tokens,
                 metadata=turn_meta,
             )
             if len(self.hooks) > 0

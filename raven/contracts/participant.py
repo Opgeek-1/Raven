@@ -66,6 +66,8 @@ class StepView:
     fallback for a caller with no active model binding to consult."""
     max_iterations: int | None = None
     """The loop's iteration cap this turn, for a participant that paces itself against it."""
+    reply_headroom_floor: int | None = None
+    """The configured output budget floor, for sizing additions to the prompt."""
 
     @property
     def tools_ran(self) -> bool:
