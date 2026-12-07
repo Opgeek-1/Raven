@@ -267,7 +267,7 @@ async def test_workspace_guidance_uses_the_narrowed_reply_budget(tmp_path, floor
     ctx = AgentHookContext(
         session_key="s1",
         messages=[{"role": "system", "content": "HOST_PREFIX"}, {"role": "user", "content": "history " * 22_400}],
-        reply_headroom_floor=floor,
+        metadata={"reply_headroom_floor": floor},
     )
     window = 32_768
     with workdir.bind(tmp_path), use_binding(ModelBinding(provider, "test-model", configured_window=window)):

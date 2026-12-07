@@ -1963,6 +1963,7 @@ class TurnPathMixin:
         turn_meta = hook_metadata if hook_metadata is not None else {}
         turn_meta["mode"] = policy.mode
         turn_meta["mode_overlay"] = dict(policy.mode_overlay)
+        turn_meta["reply_headroom_floor"] = self.context_config.headroom.min_tokens
         hook_ctx = (
             AgentHookContext(
                 session_key=session_key or "",
@@ -1971,7 +1972,6 @@ class TurnPathMixin:
                 session_history=session_history,
                 max_iterations=iteration_cap,
                 context_window_tokens=self.context_window_tokens,
-                reply_headroom_floor=self.context_config.headroom.min_tokens,
                 metadata=turn_meta,
             )
             if len(self.hooks) > 0
